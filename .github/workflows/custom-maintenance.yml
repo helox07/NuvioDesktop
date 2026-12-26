@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: custom-windows
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -114,12 +114,16 @@ jobs:
           $customVersion = "$version$separator$env:GITHUB_RUN_NUMBER"
           "NUVIO_DESKTOP_VERSION_NAME=$customVersion" >> $env:GITHUB_ENV
           "NUVIO_DESKTOP_VERSION_CODE=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_ENV
+          $parts = $version -split '[.-]'
+          $revision = 1000 + [int]$env:GITHUB_RUN_NUMBER
+          if ($revision -gt 65535) { throw 'MSI revision exhausted. Update the package version policy.' }
+          "CUSTOM_MSI_VERSION=$($parts[0]).$($parts[1]).$revision" >> $env:GITHUB_ENV
 
       - name: Test and build Windows MSI
         if: steps.merge.outputs.build == 'true'
         shell: pwsh
         run: |
-          .\gradlew.bat :composeApp:desktopTest :composeApp:packageReleaseMsi "-Pnuvio.webview2.dir=$env:WEBVIEW2_ROOT" "-Pcompose.desktop.packaging.checkJdkVendor=false" --no-configuration-cache --no-daemon --stacktrace
+          .\gradlew.bat :composeApp:desktopTest :composeApp:packageReleaseMsi "-Pnuvio.webview2.dir=$env:WEBVIEW2_ROOT" "-Pnuvio.desktop.packageVersion=$env:CUSTOM_MSI_VERSION" "-Pcompose.desktop.packaging.checkJdkVendor=false" --no-configuration-cache --no-daemon --stacktrace
           if ($LASTEXITCODE -ne 0) { throw 'Tests or MSI packaging failed' }
 
       - name: Verify installer and packaged customizations
@@ -128,7 +132,12 @@ jobs:
         run: |
           $installers = @(Get-ChildItem composeApp/build/compose/release-msis -Filter '*.msi')
           if ($installers.Count -ne 1) { throw 'Expected exactly one MSI' }
-          $jar = Get-ChildItem composeApp/build -Recurse -Filter 'composeApp-desktop-*.jar' | Select-Object -First 1
+          $extractDir = Join-Path $env:RUNNER_TEMP 'custom-msi-check'
+          New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+          $msi = $installers[0].FullName
+          $process = Start-Process -FilePath msiexec.exe -ArgumentList @('/a', "`"$msi`"", '/qn', "TARGETDIR=`"$extractDir`"") -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'MSI administrative extraction failed' }
+          $jar = Get-ChildItem $extractDir -Recurse -Filter 'composeApp-desktop-*.jar' | Select-Object -First 1
           if (-not $jar) { throw 'Application JAR was not produced' }
           python scripts/check-customizations.py --jar $jar.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Packaged customizations failed verification' }
