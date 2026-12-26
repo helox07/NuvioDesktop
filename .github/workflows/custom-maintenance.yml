@@ -1,0 +1,151 @@
+name: Custom Windows updates
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches: [Dev]
+    paths-ignore: ['docs/**', '**/*.md']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: custom-windows
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      WEBVIEW2_VERSION: 1.0.4078.44
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: Dev
+          fetch-depth: 0
+
+      - name: Merge upstream without discarding custom commits
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/NuvioMedia/NuvioDesktop.git
+          git fetch upstream Dev --no-tags
+          before=$(git rev-parse HEAD)
+          if ! git merge --no-edit upstream/Dev; then
+            git diff --name-only --diff-filter=U >> "$GITHUB_STEP_SUMMARY"
+            git merge --abort
+            echo 'Upstream merge needs manual conflict resolution. No branch or release was changed.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ "$before" == "$(git rev-parse HEAD)" && "$GITHUB_EVENT_NAME" == schedule ]]; then
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.merge.outputs.build == 'true'
+        with:
+          python-version: '3.12'
+
+      - name: Check custom behavior is still present
+        if: steps.merge.outputs.build == 'true'
+        run: python scripts/check-customizations.py
+
+      - name: Fetch Windows runtime
+        if: steps.merge.outputs.build == 'true'
+        shell: bash
+        run: git lfs pull --include='composeApp/src/desktopMain/native/windows/runtime/**' --exclude=''
+
+      - uses: actions/setup-java@v5
+        if: steps.merge.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.merge.outputs.build == 'true'
+
+      - name: Configure optional service integrations
+        if: steps.merge.outputs.build == 'true'
+        shell: bash
+        run: |
+          if [[ -n "$LOCAL_PROPERTIES_BASE64" ]]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_(STORE_FILE|STORE_PASSWORD|KEY_ALIAS|KEY_PASSWORD))[[:space:]]*=/d' local.properties
+          else
+            touch local.properties
+            echo 'Service credentials are not configured. Account and third-party integrations may be unavailable.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install WebView2 SDK
+        if: steps.merge.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version $env:WEBVIEW2_VERSION -OutputDirectory "$env:RUNNER_TEMP\nuget" -DirectDownload -NonInteractive -NoCache
+          if ($LASTEXITCODE -ne 0) { throw 'WebView2 SDK download failed' }
+          "WEBVIEW2_ROOT=$env:RUNNER_TEMP\nuget\Microsoft.Web.WebView2.$env:WEBVIEW2_VERSION" >> $env:GITHUB_ENV
+
+      - name: Compute custom build version
+        if: steps.merge.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          $versionLine = Get-Content composeApp/Configuration/DesktopVersion.properties | Where-Object { $_ -match '^VERSION_NAME=' }
+          $version = ($versionLine -split '=', 2)[1].Trim()
+          if (-not $version) { throw 'Missing upstream desktop version' }
+          $separator = if ($version.Contains('-')) { '.' } else { '-custom.' }
+          $customVersion = "$version$separator$env:GITHUB_RUN_NUMBER"
+          "NUVIO_DESKTOP_VERSION_NAME=$customVersion" >> $env:GITHUB_ENV
+          "NUVIO_DESKTOP_VERSION_CODE=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_ENV
+
+      - name: Test and build Windows MSI
+        if: steps.merge.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          .\gradlew.bat :composeApp:desktopTest :composeApp:packageReleaseMsi "-Pnuvio.webview2.dir=$env:WEBVIEW2_ROOT" -Pcompose.desktop.packaging.checkJdkVendor=false --no-configuration-cache --no-daemon --stacktrace
+          if ($LASTEXITCODE -ne 0) { throw 'Tests or MSI packaging failed' }
+
+      - name: Verify installer and packaged customizations
+        if: steps.merge.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem composeApp/build/compose/release-msis -Filter '*.msi')
+          if ($installers.Count -ne 1) { throw 'Expected exactly one MSI' }
+          $jar = Get-ChildItem composeApp/build -Recurse -Filter 'composeApp-desktop-*.jar' | Select-Object -First 1
+          if (-not $jar) { throw 'Application JAR was not produced' }
+          python scripts/check-customizations.py --jar $jar.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged customizations failed verification' }
+          Get-FileHash $installers[0].FullName -Algorithm SHA256 | Format-List | Out-File composeApp/build/compose/release-msis/SHA256.txt
+
+      - name: Upload verified installer
+        if: steps.merge.outputs.build == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-custom-windows-${{ github.run_number }}
+          path: composeApp/build/compose/release-msis/*
+          if-no-files-found: error
+
+      - name: Save tested merge and publish custom release
+        if: steps.merge.outputs.build == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git push origin HEAD:Dev
+          gh release create "$NUVIO_DESKTOP_VERSION_NAME" composeApp/build/compose/release-msis/*.msi composeApp/build/compose/release-msis/SHA256.txt --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "Nuvio Custom $NUVIO_DESKTOP_VERSION_NAME" --prerelease --notes "Windows custom build with the 200% volume slider and refreshed, clickable IMDb ratings. Upstream merge, customization checks, desktop tests and MSI build passed. This installer is unsigned. Service integrations require repository configuration. Upstream commit: $(git rev-parse upstream/Dev)."
+
+      - name: Upload test reports
+        if: always() && steps.merge.outputs.build == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: custom-test-reports-${{ github.run_number }}
+          path: composeApp/build/reports/tests/
+          if-no-files-found: ignore

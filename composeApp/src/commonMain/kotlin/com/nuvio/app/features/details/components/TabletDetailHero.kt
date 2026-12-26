@@ -1,4 +1,7 @@
 package com.nuvio.app.features.details.components
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.features.details.components.*
+
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -283,6 +286,10 @@ fun TabletDetailHero(
     onHeightChanged: (Int) -> Unit,
     actions: (@Composable () -> Unit)?,
 ) {
+    val imdbTitle = rememberImdbTitle(meta.id, meta.type, meta.imdbId, meta.imdbRating)
+    val meta = meta.copy(imdbRating = imdbTitle.rating ?: meta.imdbRating, externalRatings = meta.externalRatings.withFreshImdb(imdbTitle))
+    CompositionLocalProvider(LocalImdbTitle provides imdbTitle) {
+
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
     val trailerAlpha by animateFloatAsState(
@@ -424,6 +431,8 @@ fun TabletDetailHero(
             }
         }
     }
+
+    }
 }
 
 @Composable
@@ -466,7 +475,8 @@ private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean) {
             DetailHeroMetaBadge(text = rating)
         }
         if (validImdbRating != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = imdbLinkModifier(),verticalAlignment = Alignment.CenterVertically) {
                 ImdbRatingSourceLabel(storeTextStyle = itemStyle)
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(

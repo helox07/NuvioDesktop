@@ -1,4 +1,6 @@
 package com.nuvio.app.features.home.components
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.features.details.components.*
 
 import com.nuvio.app.controller.rememberIsControllerNavigationActive
 import com.nuvio.app.core.ui.NuvioDesktopAnimation
@@ -413,6 +415,10 @@ private fun HomePosterPreviewCard(
     onWatchedClick: () -> Unit,
     onSaveClick: () -> Unit,
 ) {
+    val imdbTitle = rememberImdbTitle(item.id, item.type, fallback = item.imdbRating)
+    val item = item.copy(imdbRating = imdbTitle.rating ?: item.imdbRating, externalRatings = item.externalRatings.withFreshImdb(imdbTitle))
+    CompositionLocalProvider(LocalImdbTitle provides imdbTitle) {
+
     val tokens = MaterialTheme.nuvio
     val shape = RoundedCornerShape(NuvioTokens.Radius.xl)
     val previewBackground = tokens.colors.background
@@ -528,9 +534,17 @@ private fun HomePosterPreviewCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
+            item.imdbRating?.toDoubleOrNull()?.takeIf { it > 0 }?.let { rating ->
+                Row(modifier = imdbLinkModifier(), verticalAlignment = Alignment.CenterVertically) {
+                    CrispImdbBadge()
+                    Spacer(Modifier.width(5.dp))
+                    Text(formatOneDecimal(rating), color = ImdbYellow, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+
             item.genres
                 .take(3)
-                .joinToString(" • ")
+                .joinToString(" â€¢ ")
                 .takeIf { it.isNotBlank() }
                 ?.let { genres ->
                     Text(
@@ -622,6 +636,8 @@ private fun HomePosterPreviewCard(
             }
         }
     }
+
+    }
 }
 
 private fun MetaPreview.previewMetadataLine(): String =
@@ -632,11 +648,8 @@ private fun MetaPreview.previewMetadataLine(): String =
             ?.let(::formatReleaseDateForDisplay)
             ?.takeIf { it.isNotBlank() }
             ?.let(::add)
-        imdbRating
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?.let { add("IMDb $it") }
-    }.joinToString(" • ")
+
+    }.joinToString(" â€¢ ")
 
 private class HomePosterPreviewPositionProvider(
     private val edgeMarginPx: Int,

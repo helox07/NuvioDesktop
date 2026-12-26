@@ -1,4 +1,7 @@
 package com.nuvio.app.features.home.components
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.features.details.components.*
+
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +47,10 @@ internal fun HomeHeroMetaRows(
     showMdbListRatings: Boolean,
     ratingOrder: List<String> = emptyList(),
 ) {
+    val imdbTitle = rememberImdbTitle(item.id, item.type, fallback = item.imdbRating)
+    val item = item.copy(imdbRating = imdbTitle.rating ?: item.imdbRating, externalRatings = item.externalRatings.withFreshImdb(imdbTitle))
+    CompositionLocalProvider(LocalImdbTitle provides imdbTitle) {
+
     val type = item.type.trim().lowercase()
     val isSeries = type == "series" || type == "tv"
     val typeLabel = when (type) {
@@ -130,12 +137,15 @@ internal fun HomeHeroMetaRows(
             )
         }
     }
+
+    }
 }
 
 @Composable
 private fun HeroImdbRating(rating: String) {
     val textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+                modifier = imdbLinkModifier(),verticalAlignment = Alignment.CenterVertically) {
         ImdbRatingSourceLabel(storeTextStyle = textStyle)
         Spacer(modifier = Modifier.width(5.dp))
         Text(

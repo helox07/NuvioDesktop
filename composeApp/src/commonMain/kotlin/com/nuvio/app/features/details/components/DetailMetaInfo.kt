@@ -1,4 +1,7 @@
 package com.nuvio.app.features.details.components
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.features.details.components.*
+
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -83,6 +86,9 @@ fun DetailMetaInfo(
     isMdbListActive: Boolean = false,
     ratingOrder: List<String> = emptyList(),
 ) {
+    val imdbTitle = rememberImdbTitle(meta.id, meta.type, meta.imdbId, meta.imdbRating)
+    val meta = meta.copy(imdbRating = imdbTitle.rating ?: meta.imdbRating, externalRatings = meta.externalRatings.withFreshImdb(imdbTitle))
+    CompositionLocalProvider(LocalImdbTitle provides imdbTitle) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -135,6 +141,7 @@ fun DetailMetaInfo(
                         letterSpacing = 0.sp,
                     )
                     Row(
+                modifier = imdbLinkModifier(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ImdbRatingSourceLabel(storeTextStyle = imdbTextStyle)
@@ -190,6 +197,8 @@ fun DetailMetaInfo(
             )
         }
     }
+
+    }
 }
 
 @Composable
@@ -220,6 +229,7 @@ internal fun RatingsRow(
     maxItems: Int = Int.MAX_VALUE,
     order: List<String> = emptyList(),
 ) {
+    val ratings = ratings.withFreshImdb(LocalImdbTitle.current)
     val orderedRatings = remember(ratings, order, maxItems) {
         orderRatingsForDisplay(
             ratings = ratings,
@@ -243,9 +253,10 @@ internal fun RatingsRow(
                 letterSpacing = 0.sp,
             )
             Row(
+                modifier = if (visuals.source == PROVIDER_IMDB) imdbLinkModifier() else Modifier,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (visuals.source == PROVIDER_IMDB && !AppFeaturePolicy.imdbRatingLogoEnabled) {
+                if (visuals.source == PROVIDER_IMDB) {
                     ImdbRatingSourceLabel(storeTextStyle = ratingTextStyle)
                 } else {
                     val logoHeight = when (rating.rottenTomatoesStatus) {
@@ -274,20 +285,7 @@ internal fun ImdbRatingSourceLabel(
     storeTextStyle: TextStyle,
     storeTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    if (AppFeaturePolicy.imdbRatingLogoEnabled) {
-        Image(
-            painter = painterResource(Res.drawable.rating_imdb),
-            contentDescription = stringResource(Res.string.source_imdb),
-            modifier = Modifier.size(width = 30.dp, height = 16.dp),
-        )
-    } else {
-        Text(
-            text = stringResource(Res.string.source_imdb),
-            style = storeTextStyle,
-            color = storeTextColor,
-            maxLines = 1,
-        )
-    }
+    CrispImdbBadge()
 }
 
 @Composable

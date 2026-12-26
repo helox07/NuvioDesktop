@@ -621,7 +621,7 @@ const settingToastLabel = command => {
 };
 
 const maxVolumeLevel = 2;
-const standardMaxVolumeLevel = 1;
+const standardMaxVolumeLevel = maxVolumeLevel;
 const volumeStepLevel = 0.05;
 
 const clampVolumeLevel = level => Math.max(0, Math.min(maxVolumeLevel, level));
@@ -736,7 +736,7 @@ const renderParentalGuideRows = warnings => {
 
     const separator = document.createElement("span");
     separator.className = "parental-guide-separator";
-    separator.textContent = " · ";
+    separator.textContent = " Â· ";
 
     const severity = document.createElement("span");
     severity.className = "parental-guide-severity";
@@ -1636,7 +1636,7 @@ const renderFontPicker = () => {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "panel-button";
-      remove.textContent = "×";
+      remove.textContent = "Ã—";
       remove.setAttribute("aria-label", (state.fontRemoveLabel || "Remove {name}").replace("{name}", font.label));
       remove.addEventListener("click", event => {
         event.stopPropagation();

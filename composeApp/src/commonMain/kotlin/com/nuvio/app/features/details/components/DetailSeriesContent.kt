@@ -975,6 +975,7 @@ private fun EpisodeHorizontalCard(
                     ratingLabel?.let { rating ->
                         ImdbEpisodeRatingBadge(
                             rating = rating,
+                            imdbId = exactImdbId(video.imdbId) ?: exactImdbId(video.id),
                             logoWidth = metrics.imdbLogoWidth,
                             logoHeight = metrics.imdbLogoHeight,
                             textSize = metrics.metaTextSize,
@@ -1174,44 +1175,18 @@ private fun EpisodeCodeBadge(
 @Composable
 private fun ImdbEpisodeRatingBadge(
     rating: String,
+    imdbId: String?,
     logoWidth: Dp,
     logoHeight: Dp,
     textSize: androidx.compose.ui.unit.TextUnit,
 ) {
     Row(
+        modifier = imdbLinkModifier(ImdbTitle(imdbId, rating)),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (AppFeaturePolicy.imdbRatingLogoEnabled) {
-            Image(
-                painter = painterResource(Res.drawable.rating_imdb),
-                contentDescription = stringResource(Res.string.source_imdb),
-                modifier = Modifier
-                    .width(logoWidth)
-                    .height(logoHeight),
-                contentScale = ContentScale.Fit,
-            )
-        } else {
-            Text(
-                text = stringResource(Res.string.source_imdb),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = textSize,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.sp,
-                ),
-                color = Color.White.copy(alpha = 0.78f),
-                maxLines = 1,
-            )
-        }
-        Text(
-            text = rating,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = textSize,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = Color(0xFFF5C518),
-            maxLines = 1,
-        )
+        CrispImdbBadge()
+        Text(rating, color = ImdbYellow, style = MaterialTheme.typography.labelSmall.copy(fontSize = textSize, fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -1377,6 +1352,7 @@ private fun EpisodeListCard(
                         ratingLabel?.let { rating ->
                             ImdbEpisodeRatingBadge(
                                 rating = rating,
+                                imdbId = exactImdbId(video.imdbId) ?: exactImdbId(video.id),
                                 logoWidth = 24.dp,
                                 logoHeight = 12.dp,
                                 textSize = sizing.metaTextSize,

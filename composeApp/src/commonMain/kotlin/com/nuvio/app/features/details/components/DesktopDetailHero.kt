@@ -1,4 +1,7 @@
 package com.nuvio.app.features.details.components
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.features.details.components.*
+
 
 import com.nuvio.app.core.ui.NuvioDesktopAnimation
 import androidx.compose.animation.core.animateFloatAsState
@@ -287,6 +290,10 @@ fun DesktopDetailHero(
     onSaveLongClick: (() -> Unit)?,
     stretchPx: () -> Float = { 0f },
 ) {
+    val imdbTitle = rememberImdbTitle(meta.id, meta.type, meta.imdbId, meta.imdbRating)
+    val meta = meta.copy(imdbRating = imdbTitle.rating ?: meta.imdbRating, externalRatings = meta.externalRatings.withFreshImdb(imdbTitle))
+    CompositionLocalProvider(LocalImdbTitle provides imdbTitle) {
+
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
     val trailerAlpha by animateFloatAsState(
@@ -483,6 +490,8 @@ fun DesktopDetailHero(
             )
         }
     }
+
+    }
 }
 
 @Composable
@@ -542,6 +551,7 @@ private fun DesktopHeroMetaRow(meta: MetaDetails, showOverallRatings: Boolean) {
                 letterSpacing = 0.sp,
             )
             Row(
+                modifier = imdbLinkModifier(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ImdbRatingSourceLabel(
