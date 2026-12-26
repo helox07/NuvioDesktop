@@ -35,7 +35,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.rating_imdb
+import nuvio.composeapp.generated.resources.custom_rating_imdb
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.translate
 import org.jetbrains.compose.resources.painterResource
 
 internal data class ImdbTitle(val id: String?, val rating: String?, val refreshed: Boolean = false)
@@ -109,6 +112,12 @@ internal fun imdbLinkModifier(title: ImdbTitle = LocalImdbTitle.current): Modifi
 
 @Composable
 internal fun CrispImdbBadge() {
-    Image(painterResource(Res.drawable.rating_imdb), contentDescription = "IMDb",
-        modifier = Modifier.size(32.dp, 16.dp))
+    val painter = painterResource(Res.drawable.custom_rating_imdb)
+    // The supplied image has transparent padding. Render the same complete logo crop as the original patch.
+    Canvas(Modifier.size(32.dp, 16.dp).clipToBounds().semantics { contentDescription = "IMDb" }) {
+        val scale = size.width / 2308f
+        translate(left = -346f * scale, top = (size.height - 1108f * scale) / 2f - 446f * scale) {
+            with(painter) { draw(Size(3000f * scale, 2000f * scale)) }
+        }
+    }
 }

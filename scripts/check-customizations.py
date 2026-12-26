@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import zipfile
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATURES = ROOT / 'composeApp/src/commonMain/kotlin/com/nuvio/app/features'
@@ -21,6 +22,8 @@ def check():
     episodes = next(FEATURES.rglob('DetailSeriesContent.kt')).read_text()
     assert 'imdbLinkModifier(ImdbTitle(imdbId, rating))' in episodes
     assert not list((ROOT / 'composeApp/src').rglob('*.rej'))
+    logo = ROOT / 'composeApp/src/commonMain/composeResources/drawable/custom_rating_imdb.png'
+    assert hashlib.sha256(logo.read_bytes()).hexdigest() == 'cad22fc2e7b0437d1d534976eb1175873a5e22f13833036be3c3895f391c010d'
     return controls
 
 
@@ -34,5 +37,6 @@ if __name__ == '__main__':
             assert archive.read('player-ui/controls.js') == controls.read_bytes()
             entries = archive.namelist()
             assert any(name.endswith('/ImdbLinksKt.class') for name in entries)
+            assert any(name.endswith('/drawable/custom_rating_imdb.png') for name in entries)
             assert archive.testzip() is None
     print('Custom volume, IMDb entry points and fork updater checks passed.')

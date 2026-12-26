@@ -31,14 +31,24 @@ jobs:
       - name: Merge upstream without discarding custom commits
         id: merge
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream https://github.com/NuvioMedia/NuvioDesktop.git
-          git fetch upstream Dev --no-tags
+          upstream_tag=$(gh api repos/NuvioMedia/NuvioDesktop/releases --jq '[.[] | select(.draft == false)] | sort_by(.published_at) | last | .tag_name')
+          if [[ -z "$upstream_tag" || "$upstream_tag" == null ]]; then
+            echo 'No published upstream release was found.' >&2
+            exit 1
+          fi
+          git fetch upstream "refs/tags/$upstream_tag" --no-tags
+          upstream_commit=$(git rev-parse FETCH_HEAD)
+          echo "upstream=$upstream_commit" >> "$GITHUB_OUTPUT"
+          echo "Upstream release: $upstream_tag ($upstream_commit)" >> "$GITHUB_STEP_SUMMARY"
           before=$(git rev-parse HEAD)
-          if ! git merge --no-edit upstream/Dev; then
+          if ! git merge --no-edit "$upstream_commit"; then
             git diff --name-only --diff-filter=U >> "$GITHUB_STEP_SUMMARY"
             git merge --abort
             echo 'Upstream merge needs manual conflict resolution. No branch or release was changed.' >> "$GITHUB_STEP_SUMMARY"
@@ -137,10 +147,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          UPSTREAM_COMMIT: ${{ steps.merge.outputs.upstream }}
         run: |
           set -euo pipefail
           git push origin HEAD:Dev
-          gh release create "$NUVIO_DESKTOP_VERSION_NAME" composeApp/build/compose/release-msis/*.msi composeApp/build/compose/release-msis/SHA256.txt --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "Nuvio Custom $NUVIO_DESKTOP_VERSION_NAME" --prerelease --notes "Windows custom build with the 200% volume slider and refreshed, clickable IMDb ratings. Upstream merge, customization checks, desktop tests and MSI build passed. This installer is unsigned. Service integrations require repository configuration. Upstream commit: $(git rev-parse upstream/Dev)."
+          gh release create "$NUVIO_DESKTOP_VERSION_NAME" composeApp/build/compose/release-msis/*.msi composeApp/build/compose/release-msis/SHA256.txt --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "Nuvio Custom $NUVIO_DESKTOP_VERSION_NAME" --prerelease --notes "Windows custom build with the 200% volume slider and refreshed, clickable IMDb ratings. Upstream merge, customization checks, desktop tests and MSI build passed. This installer is unsigned. Service integrations require repository configuration. Upstream release commit: $UPSTREAM_COMMIT."
 
       - name: Upload test reports
         if: always() && steps.merge.outputs.build == 'true'
